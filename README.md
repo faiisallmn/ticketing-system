@@ -229,4 +229,4 @@ docker-compose.yml       Postgres + Redis + Adminer
 design.md                Sistem desain visual
 ```
 
-Pedoman visual (warna, tipografi, layout, komponen, dan SLA clock) ada di **[design.md](./design.md)**.
+
