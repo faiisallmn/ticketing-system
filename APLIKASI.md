@@ -167,6 +167,7 @@ Proyek sudah terhubung ke Vercel melalui GitHub; setiap push ke `main` memicu de
 - **Database:** Supabase Postgres melalui **transaction pooler** (`aws-1-...pooler.supabase.com:6543`). Session pooler (`:5432`) hanya kuota 15 koneksi dan menyebabkan `EMAXCONNSESSION` saat banyak serverless function bersamaan; koneksi langsung `db.<ref>.supabase.co:5432` juga hanya IPv6. Pool Prisma dibatasi `max: 2` per proses (`src/lib/db.ts`). Migrasi tetap dijalankan lewat session pooler `:5432`.
 - **Redis:** opsional. Endpoint Redis yang diberikan tidak bisa dijangkau dari Vercel maupun sandbox, jadi `REDIS_URL` dinonaktifkan — queue dilewati dan pekerjaan diproses langsung dari database oleh schedule. Jika Anda punya Redis TCP yang benar-benar bisa dijangkau, isi `REDIS_URL` lagi (tanpa mengubah kode).
 - **Lampiran:** Vercel Blob (`BLOB_READ_WRITE_TOKEN` dibuat otomatis saat store dihubungkan ke proyek). Local dev tetap memakai folder `storage/`.
+- **Region:** function dijalankan di `sin1` (lewat `vercel.json`) agar dekat pengguna Indonesia dan Supabase Tokyo. Region default `iad1` membuat setiap query DB lintas benua dan memperlambat halaman sampai ~1,5–3 detik.
 - **Penjadwalan:** `vercel.json` mendefinisikan schedule `*/15 * * * *` ke `GET /api/cron/ticketing`, dilindungi `CRON_SECRET`. Endpoint ini menggantikan `src/worker.ts` untuk SLA, auto-assign, email, dan webhook. (Hobby maksimal tiap 15 menit; upgrade Pro untuk tiap menit.)
 
 ### Environment variables production
