@@ -158,20 +158,31 @@ Pantau email di `/admin/webhooks` → *Recent emails*.
 
 ---
 
-## 6. Deploy ke Vercel (opsional)
+## 6. Deploy ke Vercel
 
-Kode siap build di Vercel (`postinstall` menjalankan `prisma generate`), tetapi Docker tidak ikut ter-deploy.
+Proyek sudah terhubung ke Vercel melalui GitHub; setiap push ke `main` memicu deploy otomatis.
 
-1. Siapkan Postgres terkelola (Neon/Supabase) dan Redis dengan koneksi TCP persisten (Upstash/Railway) — wajib untuk BullMQ.
-2. Isi environment variables di Vercel dari `.env`, dengan `AUTH_URL` dan `APP_URL` diisi **URL publik** Vercel.
-3. Terapkan migrasi & seed sekali dari komputer lokal:
+### Infrastruktur yang dipakai
 
-   ```powershell
-   DATABASE_URL="<url-postgres-produksi>" npx prisma migrate deploy
-   DATABASE_URL="<url-postgres-produksi>" npm run db:seed
-   ```
+- **Database:** Supabase Postgres melalui *session pooler* (`aws-1-...pooler.supabase.com:5432`). Koneksi langsung `db.<ref>.supabase.co:5432` hanya IPv6 dan tidak bisa dijangkau dari Vercel.
+- **Redis:** Layerbase Redis via `rediss://` untuk BullMQ dan rate limiting. Jika tidak tersedia, antrean dilewati dan pekerjaan diproses dari database oleh schedule.
+- **Lampiran:** Vercel Blob (`BLOB_READ_WRITE_TOKEN` dibuat otomatis saat store dihubungkan ke proyek). Local dev tetap memakai folder `storage/`.
+- **Penjadwalan:** `vercel.json` mendefinisikan schedule `*/15 * * * *` ke `GET /api/cron/ticketing`, dilindungi `CRON_SECRET`. Endpoint ini menggantikan `src/worker.ts` untuk SLA, auto-assign, email, dan webhook. (Hobby maksimal tiap 15 menit; upgrade Pro untuk tiap menit.)
 
-4. Worker tidak berjalan di Vercel (serverless). Host worker di Railway/Render/Fly, atau ganti ke Vercel Cron yang menembak endpoint pengecekan SLA.
+### Environment variables production
+
+Set di Vercel (Production + Preview): `DATABASE_URL`, `DIRECT_URL`, `SHADOW_DATABASE_URL`, `REDIS_URL`, `AUTH_SECRET`, `AUTH_URL`, `APP_URL`, `RESEND_API_KEY`, `EMAIL_FROM`, `MAX_UPLOAD_BYTES`, `CRON_SECRET`, `BLOB_READ_WRITE_TOKEN`.
+
+`AUTH_URL` dan `APP_URL` harus **URL publik** Vercel, bukan `localhost`.
+
+### Migrasi & seed (sekali, dari lokal)
+
+```powershell
+$env:DATABASE_URL="<url-pooler-supabase>"; npx prisma migrate deploy
+$env:DATABASE_URL="<url-pooler-supabase>"; npm run db:seed
+```
+
+> `SHADOW_DATABASE_URL` harus berbeda dari `DATABASE_URL` agar Prisma tidak menolak saat `migrate deploy`.
 
 ---
 

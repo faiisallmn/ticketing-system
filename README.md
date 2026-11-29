@@ -148,7 +148,7 @@ Alur umum tiket baru:
 5. Email keluar masuk antrean **send-email**; dikirim lewat Resend atau ditandai `SKIPPED` bila tidak dikonfigurasi.
 6. Perubahan tiket memicu **webhook-delivery** ke endpoint eksternal yang terdaftar.
 
-> Worker adalah proses terpisah dan **wajib berjalan** agar langkah 2–6 terjadi. Lihat [APLIKASI.md](./APLIKASI.md) bagian 3.
+> Secara lokal, langkah 2–6 dijalankan `src/worker.ts`. Di Vercel, worker digantikan oleh schedule tiap 15 menit yang memanggil `/api/cron/ticketing`. Konfigurasi produksi ada di [APLIKASI.md](./APLIKASI.md) bagian 6.
 
 ---
 
