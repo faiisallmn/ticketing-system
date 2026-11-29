@@ -33,8 +33,22 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
   const theme: Theme = stored === "dark" ? "dark" : "light";
 
   return (
-    <html lang="en" data-theme={theme} className={`${schibsted.variable} h-full antialiased`}>
-      <body className="flex min-h-full flex-col">{children}</body>
+    <html
+      lang="en"
+      data-theme={theme}
+      className={`${schibsted.variable} h-full antialiased`}
+      suppressHydrationWarning
+    >
+      <head>
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `(function(){if(typeof window==='undefined')return;function clean(n){if(n.nodeType===1){if(n.hasAttribute('bis_skin_checked'))n.removeAttribute('bis_skin_checked');for(var i=0;i<n.children.length;i++)clean(n.children[i]);}}new MutationObserver(function(mutations){for(var i=0;i<mutations.length;i++){var m=mutations[i];if(m.type==='attributes'&&m.attributeName==='bis_skin_checked'){m.target.removeAttribute('bis_skin_checked');}else if(m.type==='childList'){for(var j=0;j<m.addedNodes.length;j++)clean(m.addedNodes[j]);}}}).observe(document.documentElement,{attributes:true,childList:true,subtree:true,attributeFilter:['bis_skin_checked']});})();`,
+          }}
+        />
+      </head>
+      <body className="flex min-h-full flex-col" suppressHydrationWarning>
+        {children}
+      </body>
     </html>
   );
 }

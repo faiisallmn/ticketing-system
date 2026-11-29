@@ -1,36 +1,187 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Support Desk — Cara Menjalankan
 
-## Getting Started
+Panduan instalasi dan menjalankan aplikasi ticketing internal (**Next.js 16 + Prisma + PostgreSQL + Redis**).
 
-First, run the development server:
+Untuk gambaran fitur, peran pengguna, arsitektur, dan model data, lihat **[APLIKASI.md](./APLIKASI.md)**.
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+---
+
+## 1. Prasyarat
+
+| Perangkat | Versi | Catatan |
+|---|---|---|
+| [Node.js](https://nodejs.org) | 20+ | Termasuk npm |
+| [Docker Desktop](https://www.docker.com/products/docker-desktop/) | — | Menjalankan PostgreSQL + Redis |
+| Git | — | Opsional, untuk clone |
+
+> Docker hanya dipakai untuk **infrastruktur** (database, antrean, Adminer). Aplikasinya sendiri dijalankan dengan Node di luar Docker.
+
+---
+
+## 2. Instalasi (sekali saja)
+
+### 2.1 Clone & pasang dependency
+
+```powershell
+git clone https://github.com/faiisallmn/ticketing-system.git
+cd ticketing-system
+npm install
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+`npm install` otomatis menjalankan `prisma generate` (Prisma Client dibuat ke `src/generated/prisma`).
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+### 2.2 Siapkan environment
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```powershell
+Copy-Item .env.example .env
+```
 
-## Learn More
+Ubah satu nilai wajib di `.env`:
 
-To learn more about Next.js, take a look at the following resources:
+```env
+AUTH_SECRET="ganti-dengan-string-acak-yang-panjang"
+```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+Secret bisa dibuat dengan `npx auth secret`, atau:
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+```powershell
+node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+```
 
-## Deploy on Vercel
+Variabel Resend boleh dikosongkan. Tanpa email, notifikasi tetap muncul di aplikasi dan log email bertanda `SKIPPED`.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+### 2.3 Nyalakan infrastruktur
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+```powershell
+docker compose up -d
+```
+
+| Kontainer | Layanan | Port |
+|---|---|---|
+| `ticketing-postgres` | PostgreSQL 17 | `5433` |
+| `ticketing-redis` | Redis 7 (antrean BullMQ) | `6379` |
+| `ticketing-adminer` | Adminer (UI database) | `8080` |
+
+Cek dengan `docker compose ps` — ketiganya harus `healthy`.
+
+### 2.4 Buat tabel & akun awal
+
+```powershell
+npx prisma migrate deploy
+npm run db:seed
+```
+
+`db:seed` idempotent (aman diulang) dan membuat akun demo:
+
+| Role | Email | Password |
+|---|---|---|
+| Admin | `admin@support.local` | `Admin1234!` |
+| Agent | `agent1@support.local` | `Agent1234!` |
+| Requester | `requester1@support.local` | `Requester1234!` |
+
+---
+
+## 3. Menjalankan program
+
+Buka **dua terminal** di folder proyek.
+
+**Terminal 1 — aplikasi:**
+
+```powershell
+npm run dev
+```
+
+Buka <http://localhost:3000> dan masuk dengan akun di atas.
+
+**Terminal 2 — worker latar belakang:**
+
+```powershell
+npm run worker
+```
+
+Worker menjalankan pengecekan SLA tiap menit, auto-assign, eskalasi, pengiriman email, dan webhook. Tanpa worker, fitur tersebut tidak berjalan (email menetap `PENDING`, tiket tidak naik eskalasi).
+
+Hentikan keduanya dengan `Ctrl+C`. Data tetap aman di volume Docker.
+
+---
+
+## 4. Perintah sehari-hari
+
+| Perintah | Fungsi |
+|---|---|
+| `npm run dev` | Server pengembangan |
+| `npm run worker` | Worker latar belakang |
+| `npm run build && npm start` | Mode produksi lokal (port 3000) |
+| `npm run db:migrate` | Buat migration baru saat skema berubah |
+| `npm run db:deploy` | Terapkan migration ke database |
+| `npm run db:seed` | Isi ulang data demo / akun awal |
+| `npm run db:studio` | Prisma Studio (browser database) |
+| `npm run lint` / `npm run typecheck` | Cek kualitas kode |
+| `npm run test:e2e` | Playwright E2E (juga `db:seed` + `build`; butuh port 3100 kosong) |
+| `npm run test:e2e:quick` | Playwright tanpa seed & build ulang |
+| `docker compose stop` / `start` | Matikan / nyalakan kontainer (data tetap tersimpan) |
+
+> **Port:** aplikasi `3000`, pengujian E2E `3100`, database host `5433` (bukan 5432, agar tidak bentrok dengan PostgreSQL lokal), Adminer `8080`, Redis `6379`.
+
+---
+
+## 5. Email (opsional)
+
+### Kirim (outbound)
+
+1. Buat API key gratis di [resend.com](https://resend.com).
+2. Isi `.env`:
+
+   ```env
+   RESEND_API_KEY="re_..........."
+   EMAIL_FROM="Support <onboarding@resend.dev>"
+   ```
+
+3. Restart dev server **dan** worker. Tanpa domain terverifikasi, Resend hanya mengirim ke email akun Resend sendiri — buat user dengan email tersebut (mis. di `/admin/users`) agar notifikasi masuk inbox.
+
+### Terima (inbound — reply email jadi komentar)
+
+Butuh URL publik karena Resend tidak menjangkau `localhost`:
+
+1. Buka tunnel, mis. `ngrok http 3000`.
+2. Di Resend → **Webhooks**, tambahkan `https://<tunnel>/api/email/inbound` untuk event `email.received`, lalu salin *signing secret*.
+3. Isi `.env`:
+
+   ```env
+   RESEND_WEBHOOK_SECRET="whsec_..........."
+   INBOUND_DOMAIN="<domain penerima di Resend>"
+   ```
+
+4. Kirim email ke domain tersebut → tiket baru muncul. Reply ke email notifikasi → komentar pada tiket yang sama (reply ke tiket `CLOSED` membukanya kembali jadi `REOPENED`).
+
+Pantau email di `/admin/webhooks` → *Recent emails*.
+
+---
+
+## 6. Deploy ke Vercel (opsional)
+
+Kode siap build di Vercel (`postinstall` menjalankan `prisma generate`), tetapi Docker tidak ikut ter-deploy.
+
+1. Siapkan Postgres terkelola (Neon/Supabase) dan Redis dengan koneksi TCP persisten (Upstash/Railway) — wajib untuk BullMQ.
+2. Isi environment variables di Vercel dari `.env`, dengan `AUTH_URL` dan `APP_URL` diisi **URL publik** Vercel.
+3. Terapkan migrasi & seed sekali dari komputer lokal:
+
+   ```powershell
+   DATABASE_URL="<url-postgres-produksi>" npx prisma migrate deploy
+   DATABASE_URL="<url-postgres-produksi>" npm run db:seed
+   ```
+
+4. Worker tidak berjalan di Vercel (serverless). Host worker di Railway/Render/Fly, atau ganti ke Vercel Cron yang menembak endpoint pengecekan SLA.
+
+---
+
+## 7. Troubleshooting
+
+| Gejala | Penyebab & solusi |
+|---|---|
+| `npm install` gagal di `prisma generate` | Pastikan Node 20+ dan akses ke registry npm, lalu ulangi `npm run db:generate`. |
+| Aplikasi gagal konek database | Cek `docker compose ps` dan `DATABASE_URL` (port **5433**). |
+| Email tidak pernah terkirim | Worker belum jalan, atau `RESEND_API_KEY` kosong. Cek tabel *Recent emails* dan log worker. |
+| SLA tidak pernah eskalasi | Worker belum jalan — jalankan `npm run worker`. |
+| Port 3000 / 3100 bentrok | Tutup aplikasi lain atau ubah port di skrip/Playwright config. |
+| Ingin data bersih | Hapus volume: `docker compose down -v`, lalu ulangi langkah 2.3–2.4. |
