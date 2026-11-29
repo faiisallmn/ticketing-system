@@ -11,7 +11,7 @@ function createClient(): PrismaClient {
   // Serverless functions each get their own pool. Keep it small so replica
   // bursts cannot exhaust the database's connection limit.
   return new PrismaClient({
-    adapter: new PrismaPg({ connectionString, max: 2 }),
+    adapter: new PrismaPg({ connectionString, max: 10 }),
   });
 }
 
