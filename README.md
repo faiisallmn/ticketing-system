@@ -1,7 +1,4 @@
 # Support Desk
-
-Dokumen ini menjelaskan **apa** aplikasi ini, **siapa** yang menggunakannya, dan **bagaimana** bagian-bagiannya bekerja. Untuk langkah instalasi dan menjalankan, lihat **[APLIKASI.md](./APLIKASI.md)**.
-
 ---
 
 ## 1. Gambaran umum
