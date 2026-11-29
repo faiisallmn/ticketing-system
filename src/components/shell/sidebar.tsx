@@ -1,3 +1,4 @@
+import { unstable_cache } from "next/cache";
 import { requireUser } from "@/lib/dal";
 import { db } from "@/lib/db";
 import { StaffShell } from "./staff-shell";
@@ -27,31 +28,40 @@ function countAtRisk(tickets: RiskyTicket[], now: number): number {
   }).length;
 }
 
+const loadSidebarData = unstable_cache(
+  async (userId: string) => {
+    const [mine, unassigned, open, risky, views] = await Promise.all([
+      db.ticket.count({ where: { assigneeId: userId, status: { in: [...ACTIVE_STATUSES] } } }),
+      db.ticket.count({ where: { assigneeId: null, status: { in: [...ACTIVE_STATUSES] } } }),
+      db.ticket.count({ where: { status: { in: [...ACTIVE_STATUSES] } } }),
+      db.ticket.findMany({
+        where: {
+          status: { in: [...ACTIVE_STATUSES] },
+          OR: [{ dueResponseAt: { not: null } }, { dueResolutionAt: { not: null } }],
+        },
+        select: {
+          dueResponseAt: true,
+          dueResolutionAt: true,
+          firstRespondedAt: true,
+          resolvedAt: true,
+        },
+      }),
+      db.savedFilter.findMany({
+        where: { userId },
+        orderBy: { name: "asc" },
+        select: { id: true, name: true, query: true },
+      }),
+    ]);
+    return { mine, unassigned, open, risky, views };
+  },
+  ["sidebar-data"],
+  { revalidate: 30, tags: ["sidebar"] },
+);
+
 export async function Sidebar({ theme, children }: { theme: Theme; children: React.ReactNode }) {
   const user = await requireUser();
 
-  const [mine, unassigned, open, risky, views] = await Promise.all([
-    db.ticket.count({ where: { assigneeId: user.id, status: { in: [...ACTIVE_STATUSES] } } }),
-    db.ticket.count({ where: { assigneeId: null, status: { in: [...ACTIVE_STATUSES] } } }),
-    db.ticket.count({ where: { status: { in: [...ACTIVE_STATUSES] } } }),
-    db.ticket.findMany({
-      where: {
-        status: { in: [...ACTIVE_STATUSES] },
-        OR: [{ dueResponseAt: { not: null } }, { dueResolutionAt: { not: null } }],
-      },
-      select: {
-        dueResponseAt: true,
-        dueResolutionAt: true,
-        firstRespondedAt: true,
-        resolvedAt: true,
-      },
-    }),
-    db.savedFilter.findMany({
-      where: { userId: user.id },
-      orderBy: { name: "asc" },
-      select: { id: true, name: true, query: true },
-    }),
-  ]);
+  const { mine, unassigned, open, risky, views } = await loadSidebarData(user.id);
 
   // A server component renders once per request, so reading the clock here is
   // deterministic for that render (the rule below cannot tell RSC apart).
