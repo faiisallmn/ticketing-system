@@ -1,9 +1,8 @@
-import { readFile } from "node:fs/promises";
 import { NextResponse, type NextRequest } from "next/server";
 import { getCurrentUser } from "@/lib/dal";
 import { db } from "@/lib/db";
 import { canAccessTicket } from "@/lib/tickets/access";
-import { sanitizeFilename, storageAbsolutePath } from "@/lib/attachments";
+import { readAttachmentFile, sanitizeFilename } from "@/lib/attachments";
 
 type RouteParams = { params: Promise<{ id: string }> };
 
@@ -24,7 +23,7 @@ export async function GET(_request: NextRequest, { params }: RouteParams) {
 
   let body: Buffer;
   try {
-    body = await readFile(storageAbsolutePath(attachment.storagePath));
+    body = await readAttachmentFile(attachment.storagePath);
   } catch {
     return NextResponse.json({ error: "File is missing from storage." }, { status: 404 });
   }

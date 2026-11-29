@@ -1,4 +1,3 @@
-import { unlink } from "node:fs/promises";
 import { NextResponse, type NextRequest } from "next/server";
 import { getCurrentUser } from "@/lib/dal";
 import { db } from "@/lib/db";
@@ -6,7 +5,7 @@ import { can } from "@/lib/rbac";
 import { canAccessTicket } from "@/lib/tickets/access";
 import { logTicketEvent } from "@/lib/tickets/audit";
 import {
-  storageAbsolutePath,
+  deleteAttachmentFile,
   storeAttachmentFiles,
   validateIncomingFiles,
   type IncomingFile,
@@ -85,7 +84,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
   } catch {
     // Don't leave orphaned files behind when the database write fails.
     await Promise.allSettled(
-      stored.map((file) => unlink(storageAbsolutePath(file.storagePath)).catch(() => undefined)),
+      stored.map((file) => deleteAttachmentFile(file.storagePath).catch(() => undefined)),
     );
     return NextResponse.json({ error: "Failed to save attachments." }, { status: 500 });
   }

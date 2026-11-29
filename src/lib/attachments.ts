@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, unlink, writeFile } from "node:fs/promises";
+import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { del, put } from "@vercel/blob";
 
 export const DEFAULT_MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
 export const MAX_FILES_PER_UPLOAD = 10;
@@ -51,6 +52,32 @@ export function storageAbsolutePath(relativePath: string): string {
   return path.join(process.cwd(), "storage", ...relativePath.split("/"));
 }
 
+/** Serverless has no writable persistent filesystem, so use Blob when configured. */
+function useBlob(): boolean {
+  return Boolean(process.env.BLOB_READ_WRITE_TOKEN);
+}
+
+function isBlobPath(storagePath: string): boolean {
+  return storagePath.startsWith("http://") || storagePath.startsWith("https://");
+}
+
+export async function readAttachmentFile(storagePath: string): Promise<Buffer> {
+  if (isBlobPath(storagePath)) {
+    const response = await fetch(storagePath);
+    if (!response.ok) throw new Error(`Blob fetch failed: ${response.status}`);
+    return Buffer.from(await response.arrayBuffer());
+  }
+  return await readFile(storageAbsolutePath(storagePath));
+}
+
+export async function deleteAttachmentFile(storagePath: string): Promise<void> {
+  if (isBlobPath(storagePath)) {
+    await del(storagePath);
+    return;
+  }
+  await unlink(storageAbsolutePath(storagePath));
+}
+
 export type IncomingFile = {
   filename: string;
   mimeType: string;
@@ -87,7 +114,7 @@ export function validateIncomingFiles(
   return { ok: true };
 }
 
-/** Writes files to storage/<ticket>. Throws on failure; writes nothing partial. */
+/** Writes files to Blob in production, or storage/<ticket> for local dev. */
 export async function storeAttachmentFiles(
   ticketId: string,
   files: IncomingFile[],
@@ -96,16 +123,26 @@ export async function storeAttachmentFiles(
   try {
     for (const file of files) {
       const uniqueName = `${randomUUID()}_${sanitizeFilename(file.filename)}`;
-      const storagePath = buildStorageRelativePath(ticketId, uniqueName);
-      const absolutePath = storageAbsolutePath(storagePath);
-      await mkdir(path.dirname(absolutePath), { recursive: true });
-      await writeFile(absolutePath, file.bytes);
+      const relativePath = buildStorageRelativePath(ticketId, uniqueName);
+      let storagePath = relativePath;
+      if (useBlob()) {
+        const blob = await put(relativePath, file.bytes, {
+          access: "public",
+          contentType: file.mimeType,
+          addRandomSuffix: false,
+        });
+        storagePath = blob.url;
+      } else {
+        const absolutePath = storageAbsolutePath(relativePath);
+        await mkdir(path.dirname(absolutePath), { recursive: true });
+        await writeFile(absolutePath, file.bytes);
+      }
       stored.push({ ...file, storagePath });
     }
     return stored;
   } catch (error) {
     await Promise.allSettled(
-      stored.map((file) => unlink(storageAbsolutePath(file.storagePath)).catch(() => undefined)),
+      stored.map((file) => deleteAttachmentFile(file.storagePath).catch(() => undefined)),
     );
     throw error;
   }

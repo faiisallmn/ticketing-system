@@ -3,9 +3,13 @@ import IORedis from "ioredis";
 let redis: IORedis | null = null;
 
 function client(): IORedis | null {
+  const raw = process.env.REDIS_URL;
+  if (!raw || raw.startsWith("redis://localhost") || raw.startsWith("rediss://localhost")) {
+    return null;
+  }
   try {
     if (!redis) {
-      redis = new IORedis(process.env.REDIS_URL ?? "redis://localhost:6379", {
+      redis = new IORedis(raw, {
         // Queue commands while (re)connecting; give up fast when Redis is
         // down so callers fail open instead of hanging. Reconnects keep
         // trying in the background with the default backoff.
